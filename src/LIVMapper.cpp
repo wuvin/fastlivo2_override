@@ -609,7 +609,7 @@ void LIVMapper::run(rclcpp::Node::SharedPtr &node)
   // Use persistent, single-threaded executor
   //  Note: unsure if moving callbacks in another thread can cause crash
   //        when check runs without lock
-  rclcpp::SingleThreadedExecutor executor;
+  rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(this->node);
 
   rclcpp::Rate rate(5000);
