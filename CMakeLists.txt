@@ -149,10 +149,48 @@ ament_target_dependencies(pre ${dependencies})
 ament_target_dependencies(imu_proc ${dependencies})
 ament_target_dependencies(laser_mapping ${dependencies})
 
+# Locate vikit libraries, as prioritized:
+#   1. -DVIKIT_INSTALL_DIR=<prefix>, if given
+#   2. original relative pathing (<ws>/src/FAST-LIVO2 -> <ws>/install)
+#   3. any sourced workspace (AMENT_PREFIX_PATH)
+set(VIKIT_INSTALL_DIR 
+    ""
+    CACHE
+    PATH
+    "Optional install prefix containing vikit_common and vikit_ros"
+)
+string(REPLACE ":" ";" _ament_prefixes "$ENV{AMENT_PREFIX_PATH}")
+
+foreach(_lib vikit_common vikit_ros)
+  string(TOUPPER ${_lib} _LIB)
+
+  set(_vikit_hints "")
+  if(VIKIT_INSTALL_DIR)
+    list(APPEND _vikit_hints ${VIKIT_INSTALL_DIR}/${_lib})
+  endif()
+
+  find_library(${_LIB}_LIBRARY
+    NAMES ${_lib}
+    HINTS
+      ${_vikit_hints}
+      ${CMAKE_SOURCE_DIR}/../../install/${_lib}
+      ${_ament_prefixes}
+    PATH_SUFFIXES lib
+    NO_DEFAULT_PATH
+  )
+  if(NOT ${_LIB}_LIBRARY)
+    message(FATAL_ERROR
+      "Failed to find lib${_lib}.so. Source a workspace with it, or"
+      " pass -DVIKIT_INSTALL_DIR=<install prefix>."
+    )
+  endif()
+  message(STATUS "Using ${_lib}: ${${_LIB}_LIBRARY}")
+endforeach()
+
 # linking libraries or executables to public dependencies
 target_link_libraries(laser_mapping 
-    ${CMAKE_SOURCE_DIR}/../../install/vikit_common/lib/libvikit_common.so 
-    ${CMAKE_SOURCE_DIR}/../../install/vikit_ros/lib/libvikit_ros.so
+    ${VIKIT_COMMON_LIBRARY}
+    ${VIKIT_ROS_LIBRARY}
     ${COMMON_DEPENDENCIES}
 )
 target_link_libraries(vio ${COMMON_DEPENDENCIES})
