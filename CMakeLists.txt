@@ -152,7 +152,7 @@ ament_target_dependencies(laser_mapping ${dependencies})
 # Locate vikit libraries, as prioritized:
 #   1. -DVIKIT_INSTALL_DIR=<prefix>, if given
 #   2. original relative pathing (<ws>/src/FAST-LIVO2 -> <ws>/install)
-#   3. any sourced workspace (AMENT_PREFIX_PATH)
+#   3. any sourced workspace (AMENT_PREFIX_PATH, then LD_LIBRARY_PATH)
 set(VIKIT_INSTALL_DIR 
     ""
     CACHE
@@ -160,6 +160,7 @@ set(VIKIT_INSTALL_DIR
     "Optional install prefix containing vikit_common and vikit_ros"
 )
 string(REPLACE ":" ";" _ament_prefixes "$ENV{AMENT_PREFIX_PATH}")
+string(REPLACE ":" ";" _ld_paths "$ENV{LD_LIBRARY_PATH}")
 
 foreach(_lib vikit_common vikit_ros)
   string(TOUPPER ${_lib} _LIB)
@@ -175,6 +176,7 @@ foreach(_lib vikit_common vikit_ros)
       ${_vikit_hints}
       ${CMAKE_SOURCE_DIR}/../../install/${_lib}
       ${_ament_prefixes}
+      ${_ld_paths}
     PATH_SUFFIXES lib
     NO_DEFAULT_PATH
   )
