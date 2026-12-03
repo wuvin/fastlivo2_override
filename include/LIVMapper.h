@@ -26,6 +26,8 @@ which is included as part of this source code package.
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <nav_msgs/msg/path.hpp>
 #include <vikit/camera_loader.h>
+#include <chrono>
+#include "log_throttle.h"
 
 class LIVMapper
 {
@@ -190,5 +192,11 @@ public:
   double aver_time_icp = 0;
   double aver_time_map_inre = 0;
   bool colmap_output_en = false;
+
+  // Edit: Log throttle
+  double lio_print_period = 5.0;  // (s); 0 = every frame, < 0 = never
+  double vio_print_period = 5.0;  // (s); 0 = every frame, < 0 = never
+  std::chrono::steady_clock::time_point last_lio_print;
+  std::chrono::steady_clock::time_point last_vio_print;
 };
 #endif

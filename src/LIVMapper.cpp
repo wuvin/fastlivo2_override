@@ -12,6 +12,7 @@ which is included as part of this source code package.
 
 #include "LIVMapper.h"
 #include <vikit/camera_loader.h>
+#include "log_throttle.h"
 
 using namespace Sophus;
 LIVMapper::LIVMapper(rclcpp::Node::SharedPtr &node, std::string node_name)
@@ -111,6 +112,10 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
   this->node->declare_parameter<double>("debug.plot_time", -10);
   this->node->declare_parameter<int>("debug.frame_cnt", 6);
 
+  // Edit: Log throttle
+  this->node->declare_parameter<double>("debug.lio_print_period", 5.0);
+  this->node->declare_parameter<double>("debug.vio_print_period", 5.0);
+
   this->node->declare_parameter<double>("publish.blind_rgb_points", 0.01);
   this->node->declare_parameter<int>("publish.pub_scan_num", 1);
   this->node->declare_parameter<bool>("publish.pub_effect_point_en", false);
@@ -169,6 +174,10 @@ void LIVMapper::readParameters(rclcpp::Node::SharedPtr &node)
   this->node->get_parameter("extrin_calib.Rcl", cameraextrinR);
   this->node->get_parameter("debug.plot_time", plot_time);
   this->node->get_parameter("debug.frame_cnt", frame_cnt);
+
+  // Edit: Log throttle
+  this->node->get_parameter("debug.lio_print_period", lio_print_period);
+  this->node->get_parameter("debug.vio_print_period", vio_print_period);
 
   this->node->get_parameter("publish.blind_rgb_points", blind_rgb_points);
   this->node->get_parameter("publish.pub_scan_num", pub_scan_num);
@@ -352,7 +361,7 @@ void LIVMapper::stateEstimationAndMapping()
 }
 
 void LIVMapper::handleVIO() 
-{
+{  
   euler_cur = RotMtoEuler(_state.rot_end);
   fout_pre << std::setw(20) << LidarMeasures.last_lio_update_time - _first_lidar_time << " " << euler_cur.transpose() * 57.3 << " "
             << _state.pos_end.transpose() << " " << _state.vel_end.transpose() << " " << _state.bias_g.transpose() << " "
@@ -360,11 +369,23 @@ void LIVMapper::handleVIO()
     
   if (pcl_w_wait_pub->empty() || (pcl_w_wait_pub == nullptr)) 
   {
-    std::cout << "[ VIO ] No point!!!" << std::endl;
+    // Edit: Log throttle
+    // std::cout << "[ VIO ] No point!!!" << std::endl;
+    static std::chrono::steady_clock::time_point t_no_pt;
+    if (throttle_ok(t_no_pt, 2.0)) {
+      std::cout << "[ VIO ] No point!!!" << std::endl;
+    }
     return;
   }
-    
-  std::cout << "[ VIO ] Raw feature num: " << pcl_w_wait_pub->points.size() << std::endl;
+
+  // Edit: Log throttle
+  bool vio_print = should_print(vio_print_period, last_vio_print);
+  vio_manager->verbose = vio_print;
+  
+  // Edit: Log throttle
+  if (vio_print) {
+    std::cout << "[ VIO ] Raw feature num: " << pcl_w_wait_pub->points.size() << std::endl;
+  }
 
   if (fabs((LidarMeasures.last_lio_update_time - _first_lidar_time) - plot_time) < (frame_cnt / 2 * 0.1)) 
   {
@@ -400,8 +421,8 @@ void LIVMapper::handleVIO()
   publish_frame_world(pubLaserCloudFullRes, vio_manager);
 
   // Temporary diagnostic
-  static int diag_count = 0;
-  if (++diag_count % 50 == 0)
+  static std::chrono::steady_clock::time_point t_diag;
+  if (throttle_ok(t_diag, 10.0))
   {
     size_t vis_pts = 0;
     for (auto &kv : vio_manager->feat_map) vis_pts += kv.second->voxel_points.size();
@@ -428,9 +449,18 @@ void LIVMapper::handleLIO()
            
   if (feats_undistort->empty() || (feats_undistort == nullptr)) 
   {
-    std::cout << "[ LIO ]: No point!!!" << std::endl;
+    // Edit: Log throttle
+    // std::cout << "[ LIO ]: No point!!!" << std::endl;
+    static std::chrono::steady_clock::time_point t_no_pt_lio;
+    if (throttle_ok(t_no_pt_lio, 2.0)) {
+      std::cout << "[ LIO ]: No point!!!" << std::endl;
+    }
     return;
   }
+
+  // Edit: Log throttle
+  bool lio_print = should_print(lio_print_period, last_lio_print);
+  voxelmap_manager->verbose = lio_print;
 
   double t0 = omp_get_wtime();
 
@@ -508,7 +538,9 @@ void LIVMapper::handleLIO()
     voxelmap_manager->pv_list_[i].var = var;
   }
   voxelmap_manager->UpdateVoxelMap(voxelmap_manager->pv_list_);
-  std::cout << "[ LIO ] Update Voxel Map" << std::endl;
+  
+  // Edit: Log throttle
+  if (lio_print) std::cout << "[ LIO ] Update Voxel Map" << std::endl;
   _pv_list = voxelmap_manager->pv_list_;
   
   double t4 = omp_get_wtime();
@@ -548,18 +580,22 @@ void LIVMapper::handleLIO()
   // printf("\033[1;36m[ LIO mapping time ]: current scan: icp: %0.6f secs, map incre: %0.6f secs, total: %0.6f secs.\033[0m\n"
   //         "\033[1;36m[ LIO mapping time ]: average: icp: %0.6f secs, map incre: %0.6f secs, total: %0.6f secs.\033[0m\n",
   //         t2 - t1, t4 - t3, t4 - t0, aver_time_icp, aver_time_map_inre, aver_time_consu);
-  printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
-  printf("\033[1;34m|                         LIO Mapping Time                    |\033[0m\n");
-  printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
-  printf("\033[1;34m| %-29s | %-27s |\033[0m\n", "Algorithm Stage", "Time (secs)");
-  printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
-  printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "DownSample", t_down - t0);
-  printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "ICP", t2 - t1);
-  printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "updateVoxelMap", t4 - t3);
-  printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
-  printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "Current Total Time", t4 - t0);
-  printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "Average Total Time", aver_time_consu);
-  printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
+  
+  // Edit: Log throttle
+  if (lio_print) {
+    printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
+    printf("\033[1;34m|                         LIO Mapping Time                    |\033[0m\n");
+    printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
+    printf("\033[1;34m| %-29s | %-27s |\033[0m\n", "Algorithm Stage", "Time (secs)");
+    printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
+    printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "DownSample", t_down - t0);
+    printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "ICP", t2 - t1);
+    printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "updateVoxelMap", t4 - t3);
+    printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
+    printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "Current Total Time", t4 - t0);
+    printf("\033[1;36m| %-29s | %-27f |\033[0m\n", "Average Total Time", aver_time_consu);
+    printf("\033[1;34m+-------------------------------------------------------------+\033[0m\n");
+  }
 
   euler_cur = RotMtoEuler(_state.rot_end);
   fout_out << std::setw(20) << LidarMeasures.last_lio_update_time - _first_lidar_time << " " << euler_cur.transpose() * 57.3 << " "
@@ -843,17 +879,24 @@ void LIVMapper::livox_pcl_cbk(const livox_ros_driver2::msg::CustomMsg::ConstShar
   if (abs(last_timestamp_imu - stamp2Sec(msg->header.stamp)) > 1.0 && !imu_buffer.empty())
   {
     double timediff_imu_wrt_lidar = last_timestamp_imu - stamp2Sec(msg->header.stamp);
-    // RCLCPP_INFO(this->node->get_logger(), "\033[95mSelf sync IMU and LiDAR, HARD time lag is %.10lf \n\033[0m", timediff_imu_wrt_lidar - 0.100);
+    // Edit: Log throttle
+    RCLCPP_INFO_THROTTLE(this->node->get_logger(), *this->node->get_clock(),
+                         5000, "\033[95mSelf sync IMU and LiDAR,"
+                         " HARD time lag is %.10lf \n\033[0m", 
+                         timediff_imu_wrt_lidar - 0.100);
     // imu_time_offset = timediff_imu_wrt_lidar;
   }
 
   double cur_head_time = stamp2Sec(msg->header.stamp);
-  // RCLCPP_INFO(this->node->get_logger(), "Get LiDAR, its header time: %.6f", cur_head_time);
+  // Edit: Log throttle
+  RCLCPP_INFO_THROTTLE(this->node->get_logger(), *this->node->get_clock(), 5000,
+                       "Get LiDAR, its header time: %.6f", cur_head_time);
   if (cur_head_time < last_timestamp_lidar)
   {
     RCLCPP_ERROR(this->node->get_logger(), "lidar loop back, clear buffer");
     lid_raw_data_buffer.clear();
   }
+  // Edit: Leave commented out b/c above prints same stamp
   // RCLCPP_INFO(this->node->get_logger(), "get point cloud at time: %.6f", stamp2Sec(msg->header.stamp));
   PointCloudXYZI::Ptr ptr(new PointCloudXYZI());
   p_pre->process(msg, ptr);
@@ -877,14 +920,21 @@ void LIVMapper::imu_cbk(const sensor_msgs::msg::Imu::ConstSharedPtr &msg_in)
   if (!imu_en) return;
 
   if (last_timestamp_lidar < 0.0) return;
-  // RCLCPP_INFO(this->node->get_logger(), "get imu at time: %.6f", stamp2Sec(msg_in->header.stamp));
+  
+  // Edit: Log throttle
+  RCLCPP_INFO_THROTTLE(this->node->get_logger(), *this->node->get_clock(), 5000,
+                       "get imu at time: %.6f",
+                       stamp2Sec(msg_in->header.stamp));
   sensor_msgs::msg::Imu::SharedPtr msg(new sensor_msgs::msg::Imu(*msg_in));
   msg->header.stamp = sec2Stamp(stamp2Sec(msg->header.stamp) - imu_time_offset);
   double timestamp = stamp2Sec(msg->header.stamp);
 
   if (fabs(last_timestamp_lidar - timestamp) > 0.5 && (!ros_driver_fix_en))
   {
-    // RCLCPP_WARN(this->node->get_logger(), "IMU and LiDAR not synced! delta time: %lf .\n", last_timestamp_lidar - timestamp);
+    // Edit: Log throttle
+    RCLCPP_WARN_THROTTLE(this->node->get_logger(), *this->node->get_clock(),
+                         2000, "IMU and LiDAR not synced! delta time: %lf",
+                         last_timestamp_lidar - timestamp);
   }
 
   if (ros_driver_fix_en) timestamp += std::round(last_timestamp_lidar - timestamp);
@@ -902,7 +952,10 @@ void LIVMapper::imu_cbk(const sensor_msgs::msg::Imu::ConstSharedPtr &msg_in)
 
   if (last_timestamp_imu > 0.0 && timestamp > last_timestamp_imu + 0.2)
   {
-    // RCLCPP_WARN(this->node->get_logger(), "imu time stamp Jumps %0.4lf seconds \n", timestamp - last_timestamp_imu);
+    // Edit: Log throttle
+    RCLCPP_WARN_THROTTLE(this->node->get_logger(), *this->node->get_clock(),
+                         2000, "imu time stamp Jumps %0.4lf seconds",
+                         timestamp - last_timestamp_imu);
     mtx_buffer.unlock();
     sig_buffer.notify_all();
     return;
@@ -952,7 +1005,9 @@ void LIVMapper::img_cbk(const sensor_msgs::msg::Image::ConstSharedPtr &msg_in)
   // double msg_header_time =  stamp2Sec(msg->header.stamp);
   double msg_header_time = stamp2Sec(msg->header.stamp) + img_time_offset;
   if (abs(msg_header_time - last_timestamp_img) < 0.001) return;
-  RCLCPP_INFO(this->node->get_logger(), "Get image, its header time: %.6f", msg_header_time);
+  // Edit: Log throttle
+  RCLCPP_INFO_THROTTLE(this->node->get_logger(), *this->node->get_clock(), 5000,
+                       "Get image, its header time: %.6f", msg_header_time);
   if (last_timestamp_lidar < 0) return;
 
   if (msg_header_time < last_timestamp_img)
@@ -967,7 +1022,9 @@ void LIVMapper::img_cbk(const sensor_msgs::msg::Image::ConstSharedPtr &msg_in)
 
   if (img_time_correct - last_timestamp_img < 0.02)
   {
-    RCLCPP_WARN(this->node->get_logger(), "Image need Jumps: %.6f", img_time_correct);
+    // Edit: Log throttle
+    RCLCPP_WARN_THROTTLE(this->node->get_logger(), *this->node->get_clock(),
+                         2000, "Image need Jumps: %.6f", img_time_correct);
     mtx_buffer.unlock();
     sig_buffer.notify_all();
     return;

@@ -206,6 +206,8 @@ public:
   StatesGroup state_;
   V3D position_last_;
 
+  bool verbose = true;  // part of log throttle
+
   V3D last_slide_position = {0,0,0};
 
   geometry_msgs::msg::Quaternion geoQuat_;

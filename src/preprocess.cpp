@@ -11,6 +11,7 @@ which is included as part of this source code package.
 */
 
 #include "preprocess.h"
+#include "log_throttle.h"
 
 #define RETURN0 0x00
 #define RETURN0AND1 0x10
@@ -99,7 +100,12 @@ void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::SharedPtr
   pl_full.clear();
   double t1 = omp_get_wtime();
   int plsize = msg->point_num;
-  printf("[ Preprocess ] Input point number: %d \n", plsize);
+  // Edit: Log throttle
+  // printf("[ Preprocess ] Input point number: %d \n", plsize);
+  static std::chrono::steady_clock::time_point t_pre;
+  if (throttle_ok(t_pre, 10.0)) {
+    printf("[ Preprocess ] Input point number: %d \n", plsize);
+  }
   // printf("point_filter_num: %d\n", point_filter_num);
 
   pl_corn.reserve(plsize);
@@ -197,7 +203,11 @@ void Preprocess::avia_handler(const livox_ros_driver2::msg::CustomMsg::SharedPtr
       }
     }
   }
-  printf("[ Preprocess ] Output point number: %zu \n", pl_surf.points.size());
+  // Edit: Log throttle
+  // printf("[ Preprocess ] Output point number: %zu \n", pl_surf.points.size());
+  if (throttle_ok(t_pre, 10.0)) {
+    printf("[ Preprocess ] Output point number: %zu \n", pl_surf.points.size());
+  }
 }
 
 void Preprocess::l515_handler(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &msg)
