@@ -11,6 +11,7 @@ which is included as part of this source code package.
 */
 
 #include "vio.h"
+#include "log_throttle.h"
 
 using namespace Eigen;
 VIOManager::VIOManager()
@@ -1831,12 +1832,20 @@ void VIOManager::processFrame(cv::Mat &img, vector<pointWithVar> &pg, const unor
   // generateVisualMapPoints(img, pg);
 
   // Edit: Add map points only after camera moved (enough) since last
+  double dr = 0.0;
+  double dtheta = 0.0;
+  static int d_frames = 0;
+  static int d_gens = 0;
+  static double d_max_dr = 0.0;
+  static double d_max_dtheta = 0.0;
+  static std::chrono::steady_clock::time_point t_gen_diag;
   bool gen_new = !has_gen_pose_;
   if (!gen_new)
   {
     SE3 delta = last_gen_pose_ * new_frame_->T_f_w_.inverse();
     double T = delta.rotationMatrix().trace();
-    double dtheta = (T > 3.0 - 1e-6) ? 0.0 : std::acos(0.5 * (T-1));
+    dtheta = (T > 3.0 - 1e-6) ? 0.0 : std::acos(0.5*(T-1));
+    dr = delta.translation().norm();
     
     // Edut: new thresholds; upstream generates every frame
     //  Note: lower = stricter on stationary determination
@@ -1844,7 +1853,19 @@ void VIOManager::processFrame(cv::Mat &img, vector<pointWithVar> &pg, const unor
     double dtheta_lim = 0.01;  // (rad)
     // Note: may want to try 20cm, 6 deg later
 
-    gen_new = (delta.translation().norm() > dr_lim || dtheta > dtheta_lim);
+    gen_new = (dr > dr_lim || dtheta > dtheta_lim);
+  }
+  d_frames++;
+  if (gen_new) d_gens++;
+  d_max_dr = std::max(d_max_dr, dr);
+  d_max_dtheta = std::max(d_max_dtheta, dtheta);
+  if (throttle_ok(t_gen_diag, 10.0)) {
+    V3D p = new_frame_->pos();
+    printf("[PTGEN] frames=%d gens=%d max_dr=%.4f m max_dtheta=%.4f rad"
+           " cam_pos=(%.3f, %.3f, %.3f)\n", d_frames, d_gens, d_max_dr,
+           d_max_dtheta, p[0], p[1], p[2]);
+    d_frames = d_gens = 0;
+    d_max_dr = d_max_dtheta = 0.0;
   }
   if (gen_new)
   {
