@@ -1875,7 +1875,7 @@ void VIOManager::processFrame(cv::Mat &img, vector<pointWithVar> &pg, const unor
     burst_left--;
     V3D eul = RotMtoEuler(state->rot_end) * 57.3;
     printf("[FRAME] t=%.3f dr=%.4f m dtheta=%.4f rad gen=%d"
-           " rpy=(%.2f, %.2f, %.2f) deg pos=(%.3f, %.3f, %.3f)\n" 
+           " rpy=(%.2f, %.2f, %.2f) deg pos=(%.3f, %.3f, %.3f)\n",
            img_time, dr, dtheta, (int)gen_new, eul[0], eul[1], eul[2],
            state->pos_end[0], state->pos_end[1], state->pos_end[2]);
   }
