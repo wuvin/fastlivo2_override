@@ -1827,7 +1827,36 @@ void VIOManager::processFrame(cv::Mat &img, vector<pointWithVar> &pg, const unor
 
   double t3 = omp_get_wtime();
 
-  generateVisualMapPoints(img, pg);
+  // Edit: original behavior added map points more often
+  // generateVisualMapPoints(img, pg);
+
+  // Edit: Add map points only after camera moved (enough) since last
+  bool gen_new = !has_gen_pose_;
+  if (!gen_new)
+  {
+    SE3 delta = last_gen_pose_ * new_frame_->T_f_w_.inverse();
+    double T = delta.rotationMatrix().trace();
+    double dtheta = (T > 3.0 - 1e-6) ? 0.0 : std::acos(0.5 * (T-1));
+    
+    // Edut: new thresholds; upstream generates every frame
+    //  Note: lower = stricter on stationary determination
+    double dr_lim = 0.02;      // (m)
+    double dtheta_lim = 0.01;  // (rad)
+    // Note: may want to try 20cm, 6 deg later
+
+    gen_new = (delta.translation().norm() > dr_lim || dtheta > dtheta_lim);
+  }
+  if (gen_new)
+  {
+    generateVisualMapPoints(img, pg);
+    last_gen_pose_ = new_frame_->T_f_w_;
+
+    // Re-try next frame if nothing added yet
+    has_gen_pose_ = !this->feat_map.empty();
+    // Note: feat_map alone = LiDAR-map parameter inside func
+    // Must ensure nothing later in processFrame() depends on gen func
+    // so that skipping stationary is safe
+  }
 
   double t4 = omp_get_wtime();
   

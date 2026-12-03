@@ -132,6 +132,13 @@ public:
   FramePtr new_frame_;
   cv::Mat img_cp, img_rgb, img_test;
 
+  // Pose @ t of last visual map gen
+  //  Note: used when skipping gen while stationary (see processFrame())
+  //  Note: SE3 is template; header's own function sigs use SE3<double>
+  //    Actually try private scope
+  // SE3<double> last_gen_pose_;
+  // bool has_gen_pose_ = false;
+
   enum CellType
   {
     TYPE_MAP = 1,
@@ -182,6 +189,12 @@ public:
 
   // PointCloudXYZI::Ptr pg_down;
   // pcl::VoxelGrid<PointType> downSizeFilter;
+
+private:
+  // Pose @ t of last visual map gen
+  //  Note: used in processFrame() to skip stationary gen
+  SE3<double> last_gen_pose_;  // function signatures use SE3<double>
+  bool has_gen_pose_ = false;
 };
 typedef std::shared_ptr<VIOManager> VIOManagerPtr;
 
