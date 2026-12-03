@@ -14,6 +14,8 @@ which is included as part of this source code package.
 #include <vikit/camera_loader.h>
 #include "log_throttle.h"
 
+static int g_no_pt_frames = 0;  // temporary
+
 using namespace Sophus;
 LIVMapper::LIVMapper(rclcpp::Node::SharedPtr &node, std::string node_name)
     : node(std::make_shared<rclcpp::Node>(node_name)),
@@ -426,10 +428,11 @@ void LIVMapper::handleVIO()
   {
     size_t vis_pts = 0;
     for (auto &kv : vio_manager->feat_map) vis_pts += kv.second->voxel_points.size();
-    printf("[DIAG] img_buf=%zu lid_buf=%zu imu_buf=%zu pcl_wait_pub=%zu path=%zu vis_voxels=%zu vis_pts=%zu\n",
+    printf("[DIAG] img_buf=%zu lid_buf=%zu imu_buf=%zu pcl_wait_pub=%zu path=%zu vis_voxels=%zu vis_pts=%zu no_pt=%d\n",
            img_buffer.size(), lid_raw_data_buffer.size(), imu_buffer.size(),
            pcl_wait_pub->points.size(), path.poses.size(),
-           vio_manager->feat_map.size(), vis_pts);
+           vio_manager->feat_map.size(), vis_pts, g_no_pt_frames);
+    g_no_pt_frames = 0;  // reset
   }
 
   publish_img_rgb(pubImage, vio_manager);
@@ -455,6 +458,7 @@ void LIVMapper::handleLIO()
     if (throttle_ok(t_no_pt_lio, 2.0)) {
       std::cout << "[ LIO ]: No point!!!" << std::endl;
     }
+    g_no_pt_frames++;  // count # of no point instances
     return;
   }
 
