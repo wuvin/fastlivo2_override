@@ -1871,50 +1871,50 @@ void VIOManager::processFrame(cv::Mat &img, vector<pointWithVar> &pg, const unor
   static int burst_left = 0;
   static std::chrono::steady_clock::time_point t_burst;
   if (throttle_ok(t_burst, 10.0)) burst_left = 10;
-  if (burst_left > 0) {
-    burst_left--;
-    V3D eul = RotMtoEuler(state->rot_end) * 57.3;
-    printf("[FRAME] t=%.3f dr=%.4f m dtheta=%.4f rad gen=%d"
-           " rpy=(%.2f, %.2f, %.2f) deg pos=(%.3f, %.3f, %.3f)\n",
-           img_time, dr, dtheta, (int)gen_new, eul[0], eul[1], eul[2],
-           state->pos_end[0], state->pos_end[1], state->pos_end[2]);
-    // Stored frame pose
-    auto frame_angle = [](const SE3<double> &frame_pose) {
-      double frame_T = frame_pose.rotationMatrix().trace();
-      double frame_c = std::min(1.0, std::max(-1.0, 0.5*(frame_T-1)));
-      return (frame_T > 3.0 - 1e-6) ? 0.0 : std::acos(frame_c);
-    };
-    double stored_ang = frame_angle(last_gen_pose_);
-    double stored_pos = last_gen_pose_.translation().norm();
-    double recent_ang = frame_angle(new_frame_->T_f_w_);
-    double recent_pos = new_frame_->T_f_w_.translation().norm();
-    printf("[FRAME] stored pose: angle=%.4f rad |t|=%.4f m\n"
-           "       current pose: angle=%.4f rad |t|=%.4f m\n",
-           stored_ang, stored_pos, recent_ang, recent_pos);
-    // Sanity check
-    SE3<double> Tc = new_frame_->T_f_w_;
-    double inv_err = (Tc * Tc.inverse()).matrix().isIdentity(1e-6) ? 0.0
-                     : ((Tc * Tc.inverse()).matrix()
-                         - Eigen::Matrix4d::Identity()).norm();
-    double invR_err = (Tc.inverse().rotationMatrix() 
-                      - Tc.rotationMatrix().transpose()).norm();
-    M3D dR = last_gen_pose_.rotationMatrix() 
-             * Tc.rotationMatrix().transpose();
-    V3D dt = last_gen_pose_.translation() - dR * Tc.translation();
-    double dtheta_m = std::acos(std::min(1.0, std::max(-1.0, 
-                      0.5*(dR.trace() - 1))));
-    printf("[FRAME] T*T^-1 err=%.6f  invR err=%.6f\n"
-           "  (matrix-based) dtheta=%.4f dr=%.4f\n",
-           inv_err, invR_err, dtheta_m, dt.norm());
-  }
+  // if (burst_left > 0) {
+  //   burst_left--;
+  //   V3D eul = RotMtoEuler(state->rot_end) * 57.3;
+  //   printf("[FRAME] t=%.3f dr=%.4f m dtheta=%.4f rad gen=%d"
+  //          " rpy=(%.2f, %.2f, %.2f) deg pos=(%.3f, %.3f, %.3f)\n",
+  //          img_time, dr, dtheta, (int)gen_new, eul[0], eul[1], eul[2],
+  //          state->pos_end[0], state->pos_end[1], state->pos_end[2]);
+  //   // Stored frame pose
+  //   auto frame_angle = [](const SE3<double> &frame_pose) {
+  //     double frame_T = frame_pose.rotationMatrix().trace();
+  //     double frame_c = std::min(1.0, std::max(-1.0, 0.5*(frame_T-1)));
+  //     return (frame_T > 3.0 - 1e-6) ? 0.0 : std::acos(frame_c);
+  //   };
+  //   double stored_ang = frame_angle(last_gen_pose_);
+  //   double stored_pos = last_gen_pose_.translation().norm();
+  //   double recent_ang = frame_angle(new_frame_->T_f_w_);
+  //   double recent_pos = new_frame_->T_f_w_.translation().norm();
+  //   printf("[FRAME] stored pose: angle=%.4f rad |t|=%.4f m\n"
+  //          "       current pose: angle=%.4f rad |t|=%.4f m\n",
+  //          stored_ang, stored_pos, recent_ang, recent_pos);
+  //   // Sanity check
+  //   SE3<double> Tc = new_frame_->T_f_w_;
+  //   double inv_err = (Tc * Tc.inverse()).matrix().isIdentity(1e-6) ? 0.0
+  //                    : ((Tc * Tc.inverse()).matrix()
+  //                        - Eigen::Matrix4d::Identity()).norm();
+  //   double invR_err = (Tc.inverse().rotationMatrix() 
+  //                     - Tc.rotationMatrix().transpose()).norm();
+  //   M3D dR = last_gen_pose_.rotationMatrix() 
+  //            * Tc.rotationMatrix().transpose();
+  //   V3D dt = last_gen_pose_.translation() - dR * Tc.translation();
+  //   double dtheta_m = std::acos(std::min(1.0, std::max(-1.0, 
+  //                     0.5*(dR.trace() - 1))));
+  //   printf("[FRAME] T*T^-1 err=%.6f  invR err=%.6f\n"
+  //          "  (matrix-based) dtheta=%.4f dr=%.4f\n",
+  //          inv_err, invR_err, dtheta_m, dt.norm());
+  // }
   //
   if (gen_new)
   {
     generateVisualMapPoints(img, pg);
     last_gen_pose_ = new_frame_->T_f_w_;
-    if (burst_left > 0)
-      printf("[FRAME] assign diff=%.6f\n", (last_gen_pose_.matrix() 
-             - new_frame_->T_f_w_.matrix()).norm());
+    // if (burst_left > 0)
+    //   printf("[FRAME] assign diff=%.6f\n", (last_gen_pose_.matrix() 
+    //          - new_frame_->T_f_w_.matrix()).norm());
 
     // Re-try next frame if nothing added yet
     has_gen_pose_ = !this->feat_map.empty();
