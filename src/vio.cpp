@@ -1891,6 +1891,21 @@ void VIOManager::processFrame(cv::Mat &img, vector<pointWithVar> &pg, const unor
     printf("[FRAME] stored pose: angle=%.4f rad |t|=%.4f m\n"
            "       current pose: angle=%.4f rad |t|=%.4f m\n",
            stored_ang, stored_pos, recent_ang, recent_pos);
+    // Sanity check
+    SE3<double> Tc = new_frame_->T_f_w_;
+    double inv_err = (Tc * Tc.inverse()).matrix().isIdentity(1e-6) ? 0.0
+                     : ((Tc * Tc.inverse()).matrix()
+                         - Eigen::Matrix4d::Identity()).norm();
+    double invR_err = (Tc.inverse().rotationMatrix() 
+                      - Tc.rotationMatrix().transpose()).norm();
+    M3D dR = last_gen_pose_.rotationMatrix() 
+             * Tc.rotationMatrix().transpose();
+    V3D dt = last_gen_pose_.translation() - dR * Tc.translation();
+    double dtheta_m = std::acos(std::min(1.0, std::max(-1.0, 
+                      0.5*(dR.trace() - 1))));
+    printf("[FRAME] T*T^-1 err=%.6f  invR err=%.6f\n"
+           "  (matrix-based) dtheta=%.4f dr=%.4f\n",
+           inv_err, invR_err, dtheta_m, dt.norm());
   }
   //
   if (gen_new)
